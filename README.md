@@ -262,7 +262,7 @@ Instance.Push(() =>
 
 ### GameServer
 
-`Server/Server/Server.csproj`를 빌드하고 실행합니다.
+GameServer 프로젝트는 저장소에 있어 따로 빌드할 수 있습니다. `Server/Server/Server.csproj`를 빌드하고 실행합니다.
 
 ```powershell
 dotnet restore ".\Server\Server\Server.csproj"
@@ -277,4 +277,4 @@ AccountServer는 HTTPS REST API를 제공하며 Unity 클라이언트의 기본 
 
 ### Unity Client
 
-원래 환경에서는 `Client` 폴더를 Unity 2019.3.15f1로 열고 `Assets/Scenes/Login.unity` 씬을 실행합니다. 로그인 성공 후 클라이언트가 AccountServer와 GameServer에 순서대로 연결합니다.
+원래 환경에서는 `Client` 폴더를 Unity 2019.3.15f1로 열고 `Assets/Scenes/Login.unity` 씬을 실행합니다. AccountServer 로그인에 성공하면 클라이언트가 GameServer에 연결합니다.
