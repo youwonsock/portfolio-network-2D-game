@@ -1,10 +1,11 @@
-# Network 2D Game
+# Network 2D Game — C# 게임 서버와 Unity 클라이언트 (강의 실습)
 
-Unity 클라이언트와 C# 게임 서버를 연동해 로그인, 실시간 전투, 인벤토리, DB 저장, 관심 영역 기반 동기화를 구현한 2D 멀티플레이 포트폴리오 프로젝트입니다.
+게임 서버 강의를 따라 구현한 **실습 프로젝트**입니다. Unity 클라이언트와 C# 게임 서버를 연동해 로그인, 실시간 전투, 인벤토리, DB 저장, 관심 영역 기반 동기화까지 만들었습니다. 구조와 코드는 강의 내용을 바탕으로 하며, 이 문서는 구현하면서 익힌 서버 구조를 정리한 것입니다.
 
 ## 목차
 
 - [프로젝트 개요](#프로젝트-개요)
+- [이 프로젝트에서 익힌 것](#이-프로젝트에서-익힌-것)
 - [프로젝트 요약](#프로젝트-요약)
 - [사용 기술](#사용-기술)
 - [클래스 구조 UML](#클래스-구조-uml)
@@ -15,11 +16,12 @@ Unity 클라이언트와 C# 게임 서버를 연동해 로그인, 실시간 전�
 
 | 항목 | 내용 |
 | --- | --- |
-| 개발 인원 | 1명 — 유원석 (You Won Sock) |
+| 개발 형태 | 강의 기반 실습 (1인) |
+| 개발자 | 유원석 (You Won Sock) |
 | GitHub | [youwonsock](https://github.com/youwonsock) |
 | 이메일 | qazwsx233434@gmail.com |
-| 개발 기간 | 2024.08 ~ 2024.10 |
-| 프로젝트 목적 | Unity 기반 2D 멀티플레이 게임과 서버 권위형 게임 로직·DB 연동 구조 구현 |
+| 개발 기간 | 2024.09 ~ 2024.10 (커밋 이력 기준) |
+| 프로젝트 목적 | 서버 권위형 게임 로직과 DB 연동 구조를 직접 구현하며 학습 |
 | 개발 언어 | C# |
 | 클라이언트 | Unity 2019.3.15f1 |
 | 서버 | .NET 8, ASP.NET Core |
@@ -27,9 +29,17 @@ Unity 클라이언트와 C# 게임 서버를 연동해 로그인, 실시간 전�
 | 데이터베이스 | Microsoft SQL Server LocalDB, Entity Framework Core 8.0.8 |
 | 주요 라이브러리 | Google.Protobuf 3.28.2, Newtonsoft.Json 13.0.3 |
 
+## 이 프로젝트에서 익힌 것
+
+- **비동기 소켓과 패킷 프레이밍:** `SocketAsyncEventArgs`로 송수신하고, 길이 헤더로 나뉘거나 붙어서 온 패킷을 구분하는 방법
+- **작업 직렬화:** 여러 스레드의 요청을 JobQueue에 모아 한 실행 지점에서 순서대로 처리해, 게임 상태를 동시에 바꾸지 않게 하는 구조
+- **DB 작업 분리:** 저장을 별도 큐에서 처리하고 결과만 게임 룸으로 되돌려, 게임 로직이 DB를 기다리지 않게 하는 방법
+- **관심 영역 동기화:** Zone과 시야 범위로 주변 오브젝트만 보내는 방법
+- **서버 권위 구조:** 이동, 전투, 보상을 서버가 판정하고 클라이언트는 결과만 그리는 구성
+
 ## 프로젝트 요약
 
-Network 2D Game은 계정 서버, 게임 서버, Unity 클라이언트를 분리하고 서로 다른 통신 목적에 맞춰 REST API와 TCP 소켓을 함께 사용한 프로젝트입니다. 게임 서버가 이동·전투·몬스터·보상·인벤토리 상태를 처리하고, 클라이언트는 서버에서 받은 결과를 화면에 반영합니다.
+계정 서버, 게임 서버, Unity 클라이언트로 나뉘고, 통신 목적에 따라 REST API와 TCP 소켓을 함께 씁니다. 게임 서버가 이동·전투·몬스터·보상·인벤토리 상태를 처리하고, 클라이언트는 서버에서 받은 결과를 화면에 반영합니다.
 
 주요 실행 흐름은 다음과 같습니다.
 
@@ -44,11 +54,11 @@ Network 2D Game은 계정 서버, 게임 서버, Unity 클라이언트를 분리
 
 ### Unity Client
 
-로그인, 캐릭터 선택, 게임 플레이, 인벤토리 UI를 구성했습니다. `NetworkManager`가 게임 서버 연결과 패킷 송신을 담당하고, 네트워크 스레드에서 받은 메시지는 `PacketQueue`를 거쳐 Unity 메인 스레드에서 처리합니다.
+로그인, 캐릭터 선택, 게임 플레이, 인벤토리 UI로 구성됩니다. `NetworkManager`가 게임 서버 연결과 패킷 송신을 담당하고, 네트워크 스레드에서 받은 메시지는 `PacketQueue`를 거쳐 Unity 메인 스레드에서 처리합니다.
 
 ### ServerCore
 
-`Listener`, `Connector`, `Session`, `RecvBuffer`로 비동기 TCP 통신 계층을 구성했습니다. `SocketAsyncEventArgs`를 사용해 송수신을 처리하고, 길이 기반 패킷 프레이밍으로 분할되거나 연속해서 도착한 패킷을 구분합니다.
+`Listener`, `Connector`, `Session`, `RecvBuffer`가 비동기 TCP 통신 계층을 이룹니다. `SocketAsyncEventArgs`를 사용해 송수신을 처리하고, 길이 기반 패킷 프레이밍으로 분할되거나 연속해서 도착한 패킷을 구분합니다.
 
 ### Game Server
 
@@ -60,7 +70,7 @@ ASP.NET Core REST API로 계정 생성과 로그인을 처리합니다. Entity F
 
 ### Protocol Buffers / PacketGenerator
 
-Protocol Buffers로 클라이언트와 서버가 공유하는 메시지 형식을 정의했습니다. `PacketGenerator`가 패킷 ID 등록과 메시지 처리 코드를 생성해 양쪽의 패킷 처리 규칙을 일치시킵니다.
+Protocol Buffers로 클라이언트와 서버가 공유하는 메시지 형식을 정의합니다. `PacketGenerator`가 패킷 ID 등록과 메시지 처리 코드를 생성해 양쪽의 패킷 처리 규칙을 일치시킵니다.
 
 ## 클래스 구조 UML
 
@@ -113,7 +123,7 @@ Protocol Buffers로 클라이언트와 서버가 공유하는 메시지 형식�
 
 **핵심 구현**
 
-- `SocketAsyncEventArgs` 기반의 비동기 accept, connect, send, receive 흐름을 구성했습니다.
+- `SocketAsyncEventArgs` 기반으로 accept, connect, send, receive를 비동기로 처리합니다.
 - 수신 버퍼에 누적된 데이터를 `[size(2)][packetId(2)][payload]` 형식으로 분리합니다.
 - Protocol Buffers 메시지를 패킷 ID별 handler에 연결합니다.
 - 클라이언트는 수신 패킷을 `PacketQueue`에 저장한 뒤 Unity 메인 스레드에서 처리합니다.
@@ -185,8 +195,8 @@ Instance.Push(() =>
 
 **핵심 구현**
 
-- Entity Framework Core로 Account, Player, Item 모델과 관계를 구성했습니다.
-- 계정명과 캐릭터명에 unique index를 적용했습니다.
+- Entity Framework Core로 Account, Player, Item 모델과 관계를 구성합니다.
+- 계정명과 캐릭터명에 unique index를 적용합니다.
 - 캐릭터 입장 시 스탯과 보유 아이템을 조회해 서버 오브젝트를 초기화합니다.
 - 체력 저장과 아이템 보상 처리는 `DbTransaction` 큐에서 실행합니다.
 
@@ -241,6 +251,8 @@ Instance.Push(() =>
 
 ## 빌드 및 실행
 
+> **이 저장소만으로는 실행되지 않습니다.** 소스 열람용으로 정리한 저장소라 `Server/AccountServer/AccountServer.csproj`와 Unity의 `Client/Packages` 폴더가 빠져 있습니다. 아래는 원래 실행 환경의 구성입니다.
+
 ### 요구 환경
 
 - Unity 2019.3.15f1
@@ -261,10 +273,8 @@ GameServer는 기본적으로 로컬 호스트의 TCP 7777 포트에서 연결�
 
 ### AccountServer
 
-AccountServer는 HTTPS REST API를 제공하며 Unity 클라이언트의 기본 접속 주소는 `https://localhost:5001/api`입니다. 현재 저장소에는 `Server/AccountServer/AccountServer.csproj`가 포함되어 있지 않으므로 실행하려면 ASP.NET Core 프로젝트 설정과 NuGet 참조를 복원해야 합니다.
+AccountServer는 HTTPS REST API를 제공하며 Unity 클라이언트의 기본 접속 주소는 `https://localhost:5001/api`입니다. 이 저장소에는 `AccountServer.csproj`가 없으므로, 실행하려면 ASP.NET Core 프로젝트 설정과 NuGet 참조를 새로 만들어야 합니다.
 
 ### Unity Client
 
-Unity Hub에서 `Client` 폴더를 Unity 2019.3.15f1 프로젝트로 열고 `Assets/Scenes/Login.unity` 씬을 실행합니다. 로그인 성공 후 클라이언트가 AccountServer와 GameServer에 순서대로 연결합니다.
-
-> **참고** — 이 저장소는 포트폴리오 소스 열람을 중심으로 정리되어 있습니다. `Client/Packages`와 일부 서버 프로젝트 파일이 포함되어 있지 않아 원본 실행 환경을 완전히 재현하려면 누락된 프로젝트 설정을 복원해야 합니다.
+원래 환경에서는 `Client` 폴더를 Unity 2019.3.15f1로 열고 `Assets/Scenes/Login.unity` 씬을 실행합니다. 로그인 성공 후 클라이언트가 AccountServer와 GameServer에 순서대로 연결합니다.
